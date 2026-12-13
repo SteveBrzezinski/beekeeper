@@ -1,0 +1,48 @@
+name: Verify
+
+on:
+  push:
+    branches:
+      - main
+      - development
+  pull_request:
+    branches:
+      - main
+      - development
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-windows:
+    name: verify-windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run BeeKeeper verification gate
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\verify.ps1
+
+  verify-unix:
+    name: verify-unix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate bash installer syntax, permissions, and dry-run
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x ./scripts/install.sh
+          bash -n ./scripts/install.sh
+          out="$(./scripts/install.sh --dry-run)"
+          echo "${out}"
+          grep -q "Would install 'deliver'" <<< "${out}"
+          grep -q "Would install 'project-bootstrap'" <<< "${out}"

@@ -2,6 +2,18 @@
 
 All notable changes to BeeKeeper are documented in this file.
 
+## [Unreleased]
+
+### Added
+- GitHub Actions CI verification workflow (`.github/workflows/verify.yml`) running `verify-windows` (`scripts/verify.ps1`) and `verify-unix` (`scripts/install.sh` syntax, execute permission, and `--dry-run`).
+- Pull request checklist template (`.github/pull_request_template.md`) and `.gitattributes` enforcing LF endings for shell scripts.
+- Explicit GitHub workflow, branching, PR, CI, and release governance rules in `AGENTS.md`.
+- Self-bootstrapped BeeKeeper agent configuration in `docs/agents/{issue-tracker.md, domain.md, delivery-workflow.md}` and `## Agent skills` wiring in `AGENTS.md` for dogfooding `deliver` directly on this repository.
+
+### Changed
+- Generalized `scripts/verify.ps1` leak checks to generic OS user path and credential/token markers with optional gitignored `.verify-local-patterns.txt`.
+- Updated `README.md` with clone instructions and the 3-tier GitHub workflow summary.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
