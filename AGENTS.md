@@ -12,6 +12,7 @@
 - `scripts/install.ps1` & `scripts/install.sh` — Cross-platform installer into `~/.gemini/config/skills/` with Matt Pocock base-skill detection.
 - `scripts/verify.ps1` — Deterministic 0-token verification gate (frontmatter, open-source hygiene/leak scan, PowerShell syntax, installer dry-run).
 - `.github/workflows/verify.yml` & `.github/pull_request_template.md` — Automated CI checks (`verify-windows`, `verify-unix`) and PR checklist.
+- `docs/agents/` — Self-bootstrapped BeeKeeper agent config (`issue-tracker.md`, `domain.md`, `delivery-workflow.md`) so `deliver` can be used directly on this repository.
 
 ## GitHub Workflow & Branching Rules
 
@@ -37,3 +38,17 @@ This repository follows a **lean 3-tier GitHub workflow** (`feat/*` / `fix/*` / 
 3. **Anti-bloat / No DIY orchestrator:** Do **not** rebuild Antigravity's native Swarm/Board/Worktree runtime inside BeeKeeper. Rely on the host platform's native orchestration primitives; if multi-platform support (e.g. Claude Code, Codex) is ever added later, add lightweight platform adapter sections inside `deliver/SKILL.md` only when concretely needed.
 4. **Mandatory verification before every commit:** Run `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` and ensure it exits `0` with zero findings. Keep `CHANGELOG.md` and `README.md` in sync whenever skill flags, templates, or install behavior change.
 5. **Local sync:** Installing updated skills into the local Antigravity config is an explicit step (`scripts/install.ps1`); editing files in this repo does not silently mutate `~/.gemini/config/skills/` until installed.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues (`SteveBrzezinski/beekeeper`) via `gh` CLI with native sub-issues, `blocked_by` dependencies, and `ready-for-agent` label. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` created lazily on demand). See `docs/agents/domain.md`.
+
+### Delivery workflow
+
+BeeKeeper 3-tier delivery workflow (Software/CLI & Skills profile using `scripts/verify.ps1` as mandatory 0-token gate). See `docs/agents/delivery-workflow.md`.
