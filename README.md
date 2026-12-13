@@ -15,7 +15,12 @@ BeeKeeper builds cleanly on top of the **Matt Pocock engineering base skills** w
 
 ## Quick Start
 
-### 1. Install BeeKeeper Skills
+### 1. Clone & Install BeeKeeper Skills
+
+```bash
+git clone https://github.com/SteveBrzezinski/beekeeper.git
+cd beekeeper
+```
 
 **Windows (PowerShell):**
 ```powershell
@@ -24,7 +29,6 @@ BeeKeeper builds cleanly on top of the **Matt Pocock engineering base skills** w
 
 **macOS / Linux:**
 ```bash
-chmod +x ./scripts/install.sh
 ./scripts/install.sh
 ```
 
@@ -49,9 +53,14 @@ Open any project in Antigravity and run:
 | `/deliver --auto to-result` | Resolve internally → Spec + Sub-Issues → launch fresh Swarm Integrator |
 | `/deliver --auto to-result --serial` | Same, executed sequentially via `/implement` instead of parallel Swarm |
 
-## Development & Verification
+## Development, GitHub Workflow & Verification
 
-Before committing changes to BeeKeeper (develop on `feat/*` → `development`, release on `main` via tags):
+BeeKeeper uses a lean 3-tier GitHub workflow (documented in [AGENTS.md](AGENTS.md)):
+- Develop on short-lived branches (`feat/*`, `fix/*`, `docs/*`, `chore/*`) created from `development`.
+- Integrate and test on `development`.
+- Release `development` → `main` via Pull Request with green CI (`.github/workflows/verify.yml`) and Semantic Versioning tags (`vX.Y.Z`).
+
+Before committing changes locally, run the deterministic 0-token verification gate:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\verify.ps1
