@@ -65,10 +65,12 @@ Read and follow `<spec-template>` in the installed `to-spec` skill (`~/.gemini/c
 Read and follow `<vertical-slice-rules>` and `<issue-template>` in the installed `to-tickets` skill (`~/.gemini/config/skills/to-tickets/SKILL.md`):
 - Skip the interactive breakdown quiz — publish directly in dependency order (blockers first), sized for one worker context window, keeping parallel frontier slices file-disjoint.
 - **No specific file paths or code snippets** inside ticket bodies.
-- For GitHub Issues (`gh`):
+- For **GitHub Issues (`gh`)**:
   - Apply label `ready-for-agent`; include `## Parent` (`Part of #<parent>`), `## What to build`, `## Acceptance criteria`.
   - Wire **native GitHub sub-issue links** (`POST repos/<owner>/<repo>/issues/<parent>/sub_issues` with numeric `.id`) and **native `blocked_by` edges** (`POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by` with numeric `.id`); omit the text `## Blocked by` section.
   - Keep Parent Issue `OPEN` and verify all links via `gh api`.
+- For **Local Markdown Tracker (`.scratch/<feature-slug>/`)** when `docs/agents/issue-tracker.md` specifies local files (no GitHub/GitLab remote):
+  - Save the Parent Spec at `.scratch/<feature-slug>/spec.md` (`Status: open`, `Label: ready-for-agent`) and write one numbered file per slice under `.scratch/<feature-slug>/issues/<NN>-<slug>.md` using `<local-ticket-template>` (`**Blocked by:**`, `**Status:** ready-for-agent`).
 - Persist any newly uncovered durable workflow rules or local tool pointers in `docs/agents/delivery-workflow.md` instead of repeating them in launch prompts.
 - If stage is `to-tickets`, return a compact summary (key decisions, clickable Parent + Sub-Issue links, 1-line launch command) and offer to spawn the fresh Integrator chat directly on the user's "Go". Stop here.
 
@@ -77,21 +79,23 @@ Read and follow `<vertical-slice-rules>` and `<issue-template>` in the installed
 1. Read Antigravity's built-in `conversations` skill (`SKILL.md`).
 2. Call `ConversationService/CreateConversation` with:
    - `projectId`: `$ANTIGRAVITY_PROJECT_ID`
-   - `title`: `Integrator · <Repo> #<N>`
-   - `tags`: `["integrator", "parent-<N>"]`
+   - `title`: `Integrator · <Repo> #<N>` *(or `Integrator · <Repo> <feature-slug>` for local tracker)*
+   - `tags`: `["integrator", "parent-<N>"]` *(or `["integrator", "local-<feature-slug>"]`)*
    - `model`: `"gemini-4-neon-xhigh"` (or current strongest coding model ID — **never** leave the `"flash"` default!)
-   - `prompt`: `[{"text": "Read and follow the installed 'deliver' skill (~/.gemini/config/skills/deliver/SKILL.md) under 'Integrator Mode (<Swarm|Serial>)' for Parent Issue #<N> (<owner>/<repo>). All Sub-Issues carry ready-for-agent and are pre-approved — start immediately without asking questions."}]`
+   - `prompt`: `[{"text": "Read and follow the installed 'deliver' skill (~/.gemini/config/skills/deliver/SKILL.md) under 'Integrator Mode (<Swarm|Serial>)' for Parent Issue #<N> (<owner>/<repo>) [or local spec .scratch/<feature-slug>/spec.md]. All Sub-Issues carry ready-for-agent and are pre-approved — start immediately without asking questions."}]`
 3. Return clickable links to the Parent Spec, Sub-Issues, and the newly launched `[Integrator · <Repo> #<N>](conversation://<id>)` chat.
 
 ---
 
 ## Integrator Mode (Swarm & Serial)
 
-When a fresh Integrator chat is invoked for a Parent Issue `#<N>`:
+When a fresh Integrator chat is invoked for a Parent Issue `#<N>` (or local feature folder `.scratch/<feature-slug>/`):
 
 ### Shared Startup
 1. Read `AGENTS.md`, `docs/agents/delivery-workflow.md`, and `docs/agents/issue-tracker.md`.
-2. Load Parent Spec `#<N>` and all open Sub-Issues + native `blocked_by` edges.
+2. Load the Parent Spec and all open Sub-Issues + blocking edges according to `docs/agents/issue-tracker.md`:
+   - **GitHub / GitLab:** Query remote issues and native `blocked_by` dependencies (`gh` / `glab`).
+   - **Local Markdown (`.scratch/<feature-slug>/`):** Read `.scratch/<feature-slug>/spec.md` and every `.scratch/<feature-slug>/issues/<NN>-*.md`; treat tickets with `**Status:** ready-for-agent` whose `**Blocked by:**` entries are all `done` (or `None`) as the active frontier. Keep `.scratch/` status updates **coordinator-only** so parallel `workspace: "share"` workers never collide on ticket files.
 3. Strictly respect `main` protection (never touch/commit dirty local `main` checkouts; never merge/push `main` or deploy live without explicit user approval).
 
 ### Integrator Mode (Swarm) — Default
@@ -101,16 +105,16 @@ When a fresh Integrator chat is invoked for a Parent Issue `#<N>`:
 2. **Frontier loop:** For every open unblocked `ready-for-agent` Sub-Issue (up to **max 10 parallel workers**, keeping parallel workers file-disjoint):
    - Call `swarm(action: "add", name: "ticket-<num>", workspace: "share", brief: "...")` (use `workspace: "inherit"` only for read-only verifiers).
    - **Always omit `model`** in `swarm(action: "add")` so workers inherit your strong coordinator model cleanly (short aliases like `"flash"` are rejected by `swarm`).
-   - Give each worker a complete self-contained brief: Parent `#<N>`, ticket `#<num>`, base branch/worktree per `docs/agents/delivery-workflow.md`, `/implement` (TDD Red→Green, zero test-cheating), 0-token gates before 2-axis `/code-review` (Standards + Spec), commit (`Refs #<num>`), and safety boundaries.
+   - Give each worker a complete self-contained brief: Parent `#<N>` (or `.scratch/<feature-slug>/spec.md`), ticket `#<num>` (or `<NN>`), base branch/worktree per `docs/agents/delivery-workflow.md`, `/implement` (TDD Red→Green, zero test-cheating), 0-token gates before 2-axis `/code-review` (Standards + Spec), commit (`Refs #<num>` or `Refs <feature-slug>/<NN>`), and safety boundaries (never edit `.scratch/` ticket status from workers).
 3. Stop calling tools and wait reactively for board messages (never poll).
-4. **Serial merge queue:** Merge finished worker branches one by one into the integration branch (rebase cleanly on conflicts), run targeted verification gates per merge, post a factual `gh issue comment <num>` + close the completed Sub-Issue, permanently clean up finished workers via `swarm(action: "kill", name: "ticket-<num>")`, and immediately dispatch newly unblocked frontier tickets.
-5. **Wave completion:** Run the central full gate (full test suite, accessibility/performance/Visual & Motion QA per `docs/agents/delivery-workflow.md`), ensure zero background servers remain open, post a concise summary comment on Parent `#<N>` (keeping Parent `OPEN`), and output the final report strictly following **Mandatory Final Report Format** below.
+4. **Serial merge queue:** Merge finished worker branches one by one into the integration branch (rebase cleanly on conflicts), run targeted verification gates per merge, record completion in the tracker (**GitHub/GitLab:** factual `gh issue comment <num>` + close Sub-Issue; **Local Markdown:** coordinator updates `**Status:** done` and appends a short `## Resolution` note with commit SHA & gate summary in `.scratch/<feature-slug>/issues/<NN>-*.md`), permanently clean up finished workers via `swarm(action: "kill", name: "ticket-<num>")`, and immediately dispatch newly unblocked frontier tickets.
+5. **Wave completion:** Run the central full gate (full test suite, accessibility/performance/Visual & Motion QA per `docs/agents/delivery-workflow.md`), ensure zero background servers remain open, record a concise wave summary on the Parent Spec (**GitHub/GitLab:** `gh issue comment`, keeping Parent `OPEN`; **Local Markdown:** append `## Delivery Summary` to `.scratch/<feature-slug>/spec.md`), and output the final report strictly following **Mandatory Final Report Format** below.
 
 ### Integrator Mode (Serial) — When `--serial` Is Specified
 
 1. Work on a clean worktree/branch off `development` (or the target branch per `docs/agents/delivery-workflow.md`) without calling `swarm`.
-2. Process open unblocked frontier Sub-Issues sequentially: for each ticket strictly follow `/implement` (TDD, 0-token gates, zero test-cheating) + 2-axis `/code-review` (Standards + Spec), commit (`Refs #<num>`), post factual `gh issue comment <num>`, and close the Sub-Issue.
-3. Run the central full gate + Visual/UX QA once all tickets are done, ensure zero background servers remain open, post a concise summary comment on Parent `#<N>` (keeping Parent `OPEN`), and output the final report strictly following **Mandatory Final Report Format** below.
+2. Process open unblocked frontier Sub-Issues sequentially: for each ticket strictly follow `/implement` (TDD, 0-token gates, zero test-cheating) + 2-axis `/code-review` (Standards + Spec), commit (`Refs #<num>` or `Refs <feature-slug>/<NN>`), and close/mark `done` in the configured tracker (GitHub/GitLab comment + close, or `.scratch/<feature-slug>/issues/<NN>-*.md` status update).
+3. Run the central full gate + Visual/UX QA once all tickets are done, ensure zero background servers remain open, record the summary on the Parent Spec (keeping Parent `OPEN`), and output the final report strictly following **Mandatory Final Report Format** below.
 
 ### Mandatory Final Report Format (Integrator Mode)
 
