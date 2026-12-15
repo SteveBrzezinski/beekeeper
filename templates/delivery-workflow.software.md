@@ -18,12 +18,13 @@ Binding execution rules for autonomous ticket delivery (`deliver`, `/implement`,
 
 - Identify open unblocked `ready-for-agent` Sub-Issues from the tracker frontier (`blocked_by == 0`).
 - Issues labeled `ready-for-agent` are pre-approved for autonomous execution.
-- Run up to **10 parallel workers** only on file-disjoint frontier tickets; use disposable workers (1 ticket per fresh worker, `kill` after merge).
-- Merge finished worker branches **serially** into `development`, rebasing cleanly on conflicts before dispatching newly unblocked tickets.
+- **Single active Swarm per repository:** Never run two Integrator Swarms concurrently against the same repository/branch.
+- Run **up to 3 parallel workers** by default (hard ceiling **4**) only on file-disjoint frontier tickets to avoid quota exhaustion and local CPU/RAM contention; use disposable workers (1 ticket per fresh worker, `kill` after merge).
+- Merge finished worker branches **serially** into `development`, rebasing cleanly on conflicts and running targeted verification per merge before dispatching newly unblocked tickets.
 
 ## 3. Model Policy & Verification Discipline
 
-- Always use the strongest coding model for architecture, coding, coordination, and review; lighter models only for read-only research.
+- Always use the strongest coding model for architecture, coding, coordination, and review (switch workers in-place on quota limits instead of restarting); lighter models only for read-only research.
 - Strict `/implement` + TDD (Red → Green). Never weaken assertions, skip tests, or add lint/type suppressions.
-- Run all deterministic 0-token gates before launching 2-axis `/code-review` (Standards + Spec).
-- Run targeted tests per merge and the full test suite once per completed wave; leave zero background processes running.
+- Run all deterministic 0-token gates on affected scope before launching 2-axis `/code-review` (Standards + Spec).
+- **Single-run full gate & worktree hygiene:** Run targeted affected tests in workers, retries, and per-merge checks, and run the full test suite **exactly once** per completed wave (never double-run the full suite in both a final QA ticket and the coordinator). Exclude `.worktrees` and `.scratch` from typecheckers, linters, and test discovery; leave zero background processes running.

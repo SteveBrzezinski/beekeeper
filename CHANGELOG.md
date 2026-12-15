@@ -11,6 +11,10 @@ All notable changes to BeeKeeper are documented in this file.
 - Self-bootstrapped BeeKeeper agent configuration in `docs/agents/{issue-tracker.md, domain.md, delivery-workflow.md}` and `## Agent skills` wiring in `AGENTS.md` for dogfooding `deliver` directly on this repository.
 
 ### Changed
+- Optimized Swarm resource efficiency across `skills/deliver/SKILL.md`, `skills/project-bootstrap/SKILL.md`, `templates/delivery-workflow.{web,software}.md`, and `docs/agents/delivery-workflow.md`:
+  - Lowered default Swarm concurrency from 10 to **3 parallel workers** (hard ceiling 4) and added a strict **single active Swarm per repository** guard to prevent quota spikes, CPU contention, and overlapping builds.
+  - Added the **Single-Run Full Gate** rule (targeted affected unit/E2E tests in workers, retries, and intermediate merges; exactly one central full suite + Visual QA pass per wave instead of running full E2E/unit suites twice back-to-back).
+  - Documented worktree/tooling hygiene (`.worktrees`/`.scratch` excluded from `tsconfig.json`/linters/test discovery, Windows `node_modules` junction unlink before worktree removal) and Web Playwright CPU hygiene (scoping CPU software WebGL `--use-angle=swiftshader` strictly to dedicated canvas/WebGL specs).
 - Generalized `scripts/verify.ps1` leak checks to generic OS user path and credential/token markers with optional gitignored `.verify-local-patterns.txt`.
 - Updated `README.md` with clone instructions and the 3-tier GitHub workflow summary.
 
