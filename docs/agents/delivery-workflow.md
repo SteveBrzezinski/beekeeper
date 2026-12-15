@@ -19,8 +19,9 @@ Binding execution rules for autonomous ticket delivery (`deliver`, `/implement`,
 
 - Identify open unblocked `ready-for-agent` Sub-Issues from the GitHub tracker frontier (`issue_dependencies_summary.blocked_by == 0`).
 - Issues labeled `ready-for-agent` are pre-approved for autonomous execution.
-- Run up to **10 parallel workers** only on file-disjoint frontier tickets; use disposable workers (1 ticket per fresh worker, `kill` after merge).
-- Merge finished worker branches **serially** into `development`, rebasing cleanly on conflicts and re-running `scripts/verify.ps1` per merge before dispatching newly unblocked tickets.
+- **Single active Swarm per repository:** Never run two Integrator Swarms concurrently against the same repository/branch.
+- Run **up to 3 parallel workers** by default (hard ceiling **4**) only on file-disjoint frontier tickets; use disposable workers (1 ticket per fresh worker, `kill` after merge).
+- Merge finished worker branches **serially** into `development`, rebasing cleanly on conflicts and re-running `scripts/verify.ps1` once per merge without duplicating identical final verification passes.
 
 ## 3. Model Policy
 

@@ -76,14 +76,15 @@ Read and follow `<vertical-slice-rules>` and `<issue-template>` in the installed
 
 ### 5. Spawn Fresh Integrator Chat (`to-result` or Explicit User "Go")
 
-1. Read Antigravity's built-in `conversations` skill (`SKILL.md`).
-2. Call `ConversationService/CreateConversation` with:
+1. **Single-Swarm-Per-Repo Guard:** Before spawning, verify via `ConversationService/ListConversations` (`tags: ["integrator"]`) and `git worktree list` that no other Integrator Swarm is actively running against the same repository/branch. Wait or finish/clean up first — never overlap two Swarms on the same repo (avoids CPU contention, Windows build locks, and merge conflicts).
+2. Read Antigravity's built-in `conversations` skill (`SKILL.md`).
+3. Call `ConversationService/CreateConversation` with:
    - `projectId`: `$ANTIGRAVITY_PROJECT_ID`
    - `title`: `Integrator · <Repo> #<N>` *(or `Integrator · <Repo> <feature-slug>` for local tracker)*
    - `tags`: `["integrator", "parent-<N>"]` *(or `["integrator", "local-<feature-slug>"]`)*
-   - `model`: `"gemini-4-neon-xhigh"` (or current strongest coding model ID — **never** leave the `"flash"` default!)
+   - `model`: strongest available coding model ID (e.g. current coordinator model or `"gemini-4-neon-high"` when conserving `xhigh` quota — **never** leave the `"flash"` default!)
    - `prompt`: `[{"text": "Read and follow the installed 'deliver' skill (~/.gemini/config/skills/deliver/SKILL.md) under 'Integrator Mode (<Swarm|Serial>)' for Parent Issue #<N> (<owner>/<repo>) [or local spec .scratch/<feature-slug>/spec.md]. All Sub-Issues carry ready-for-agent and are pre-approved — start immediately without asking questions."}]`
-3. Return clickable links to the Parent Spec, Sub-Issues, and the newly launched `[Integrator · <Repo> #<N>](conversation://<id>)` chat.
+4. Return clickable links to the Parent Spec, Sub-Issues, and the newly launched `[Integrator · <Repo> #<N>](conversation://<id>)` chat.
 
 ---
 
@@ -97,18 +98,19 @@ When a fresh Integrator chat is invoked for a Parent Issue `#<N>` (or local feat
    - **GitHub / GitLab:** Query remote issues and native `blocked_by` dependencies (`gh` / `glab`).
    - **Local Markdown (`.scratch/<feature-slug>/`):** Read `.scratch/<feature-slug>/spec.md` and every `.scratch/<feature-slug>/issues/<NN>-*.md`; treat tickets with `**Status:** ready-for-agent` whose `**Blocked by:**` entries are all `done` (or `None`) as the active frontier. Keep `.scratch/` status updates **coordinator-only** so parallel `workspace: "share"` workers never collide on ticket files.
 3. Strictly respect `main` protection (never touch/commit dirty local `main` checkouts; never merge/push `main` or deploy live without explicit user approval).
+4. **Worktree & Tooling Hygiene:** Ensure `.worktrees` and `.scratch` are ignored by project typecheckers (`tsconfig.json`), linters, and test runners so main-repo checks never scan active worktrees multiple times. On Windows, always unlink junctioned `node_modules` directories (`cmd /c rmdir "<wt>\node_modules"`) before deleting a worktree.
 
 ### Integrator Mode (Swarm) — Default
 
 **This skill explicitly instructs and authorizes you (as coordinator) to call the native `swarm` tool.**
 1. Call `swarm(action: "title", title: "<Repo> #<N> Delivery")`. If the built-in `swarm_pane` skill is available, read and follow it for clean Swarm UI Overview updates.
-2. **Frontier loop:** For every open unblocked `ready-for-agent` Sub-Issue (up to **max 10 parallel workers**, keeping parallel workers file-disjoint):
+2. **Frontier loop:** For every open unblocked `ready-for-agent` Sub-Issue (default **max 3 parallel workers**, hard ceiling **4** unless explicitly overridden in `docs/agents/delivery-workflow.md`, keeping parallel workers file-disjoint):
    - Call `swarm(action: "add", name: "ticket-<num>", workspace: "share", brief: "...")` (use `workspace: "inherit"` only for read-only verifiers).
-   - **Always omit `model`** in `swarm(action: "add")` so workers inherit your strong coordinator model cleanly (short aliases like `"flash"` are rejected by `swarm`).
-   - Give each worker a complete self-contained brief: Parent `#<N>` (or `.scratch/<feature-slug>/spec.md`), ticket `#<num>` (or `<NN>`), base branch/worktree per `docs/agents/delivery-workflow.md`, `/implement` (TDD Red→Green, zero test-cheating), 0-token gates before 2-axis `/code-review` (Standards + Spec), commit (`Refs #<num>` or `Refs <feature-slug>/<NN>`), and safety boundaries (never edit `.scratch/` ticket status from workers).
+   - **Always omit `model`** in `swarm(action: "add")` so workers inherit your strong coordinator model cleanly (short aliases like `"flash"` are rejected by `swarm`). If a worker hits model quota, switch it in-place via `swarm(action: "model", ...)` instead of killing and restarting it.
+   - Give each worker a complete self-contained brief: Parent `#<N>` (or `.scratch/<feature-slug>/spec.md`), ticket `#<num>` (or `<NN>`), base branch/worktree per `docs/agents/delivery-workflow.md`, `/implement` (TDD Red→Green, zero test-cheating), **targeted** 0-token gates (only affected unit/E2E files during iteration and debugging — never re-run the entire repository suite on every edit) before 2-axis `/code-review` (Standards + Spec), commit (`Refs #<num>` or `Refs <feature-slug>/<NN>`), and safety boundaries (never edit `.scratch/` ticket status from workers).
 3. Stop calling tools and wait reactively for board messages (never poll).
-4. **Serial merge queue:** Merge finished worker branches one by one into the integration branch (rebase cleanly on conflicts), run targeted verification gates per merge, record completion in the tracker (**GitHub/GitLab:** factual `gh issue comment <num>` + close Sub-Issue; **Local Markdown:** coordinator updates `**Status:** done` and appends a short `## Resolution` note with commit SHA & gate summary in `.scratch/<feature-slug>/issues/<NN>-*.md`), permanently clean up finished workers via `swarm(action: "kill", name: "ticket-<num>")`, and immediately dispatch newly unblocked frontier tickets.
-5. **Wave completion:** Run the central full gate (full test suite, accessibility/performance/Visual & Motion QA per `docs/agents/delivery-workflow.md`), ensure zero background servers remain open, record a concise wave summary on the Parent Spec (**GitHub/GitLab:** `gh issue comment`, keeping Parent `OPEN`; **Local Markdown:** append `## Delivery Summary` to `.scratch/<feature-slug>/spec.md`), and output the final report strictly following **Mandatory Final Report Format** below.
+4. **Serial merge queue:** Merge finished worker branches one by one into the integration branch (rebase cleanly on conflicts), run **targeted** verification gates per intermediate merge (affected tests + typecheck/lint, not a full E2E sweep per merge), record completion in the tracker (**GitHub/GitLab:** factual `gh issue comment <num>` + close Sub-Issue; **Local Markdown:** coordinator updates `**Status:** done` and appends a short `## Resolution` note with commit SHA & gate summary in `.scratch/<feature-slug>/issues/<NN>-*.md`), permanently clean up finished workers via `swarm(action: "kill", name: "ticket-<num>")`, and immediately dispatch newly unblocked frontier tickets.
+5. **Wave completion (Single-Run Full Gate — Zero Duplicate Runs):** Run the central full gate **once** on the final merged integration branch (full unit suite, production build, full E2E/accessibility/Visual & Motion QA per `docs/agents/delivery-workflow.md`). **Never run the full E2E + full unit suite twice back-to-back:** if the final ticket is a dedicated E2E/QA ticket, have that worker write and run only its new/changed specs (`-g` / single spec file) and let the coordinator execute the **single** full-suite + Visual QA pass after merging (or, if the final ticket already passed the exact full suite on the identical merged tree with zero intervening merges, skip repeating the identical full E2E run and verify only build/git hygiene). When debugging a failing E2E case, re-run only that single failing test before any final pass. Ensure zero background servers remain open, record a concise wave summary on the Parent Spec (**GitHub/GitLab:** `gh issue comment`, keeping Parent `OPEN`; **Local Markdown:** append `## Delivery Summary` to `.scratch/<feature-slug>/spec.md`), and output the final report strictly following **Mandatory Final Report Format** below.
 
 ### Integrator Mode (Serial) — When `--serial` Is Specified
 
